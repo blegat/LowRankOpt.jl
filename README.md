@@ -301,8 +301,6 @@ For example, a three-dimensional SOC becomes a 2×2 PSD block. Include a
 rank for that block in `ranks`. Use `JuMP.print_active_bridges(model)` to see
 the reformulation.
 
-Explicit dual conversion also provides a PSD arrow representation for
-callers that request it with `LowRankOpt.dual_model(model)`.
 Conic Farkas and recession certificates are checked independently of solver
 termination heuristics by `infeasibility_certificate` and
 `recession_certificate`.
