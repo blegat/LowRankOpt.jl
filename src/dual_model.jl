@@ -82,22 +82,23 @@ end
     dual_model(model::Model)
 
 Create a cone-variable adapter sharing the original model's coefficients.
-Its scalar cone variables are nonnegative. Models with scalar equality
-rows require a solver that supports free equality multipliers. The original
-model is available as `primal_model(adapter)`.
+The adapter accepts nonnegative and PSD blocks. The original model is
+available as `primal_model(adapter)`.
 """
 function dual_model(model::Model)
     if !isempty(model.d_eq)
         throw(ArgumentError("dual_model does not support scalar equalities."))
     end
-    costs, coefficients, sizes = lifted_soc_data(model)
+    if !iszero(num_second_order_cones(model))
+        throw(ArgumentError("dual_model does not support second-order cones."))
+    end
     return DualModel(
         model,
-        costs,
-        coefficients,
+        model.C,
+        model.A,
         model.d_lin,
         model.C_lin,
-        sizes,
+        model.msizes,
     )
 end
 
