@@ -687,24 +687,45 @@ function add_sub_jtprod!(
     )
 end
 
+function _scalar_rows(workspace::ModelWorkspace, ::Type{ScalarIndex})
+    return Base.OneTo(num_scalars(workspace))
+end
+function _scalar_rows(workspace::ModelWorkspace, ::Type{NonnegativesIndex})
+    return Base.OneTo(length(workspace.model.d_lin))
+end
+function _scalar_rows(workspace::ModelWorkspace, ::Type{ZerosIndex})
+    return (length(workspace.model.d_lin)+1):num_scalars(workspace)
+end
+
+function _scalar_transpose(workspace::ModelWorkspace, ::Type{ScalarIndex})
+    return workspace.scalar_jacobian_transpose
+end
+function _scalar_transpose(workspace::ModelWorkspace, ::Type{S}) where {S}
+    return view(
+        workspace.scalar_jacobian_transpose,
+        :,
+        _scalar_rows(workspace, S),
+    )
+end
+
 function jprod!(
     workspace::ModelWorkspace,
     v::AbstractVector,
     result::AbstractVector,
-    ::Type{ScalarIndex},
-)
-    return LinearAlgebra.mul!(result, workspace.scalar_jacobian_transpose', v)
+    ::Type{S},
+) where {S<:_ScalarRows}
+    return LinearAlgebra.mul!(result, _scalar_transpose(workspace, S)', v)
 end
 
 function jtprod!(
     workspace::ModelWorkspace,
     multipliers::AbstractVector,
     result::AbstractVector,
-    ::Type{ScalarIndex},
-)
+    ::Type{S},
+) where {S<:_ScalarRows}
     return LinearAlgebra.mul!(
         result,
-        workspace.scalar_jacobian_transpose,
+        _scalar_transpose(workspace, S),
         multipliers,
     )
 end
@@ -767,12 +788,12 @@ function cons!(
     workspace::ModelWorkspace,
     x::AbstractVector,
     result::AbstractVector,
-    ::Type{ScalarIndex},
-)
-    copyto!(result, view(workspace.model.constant, 1:num_scalars(workspace)))
+    ::Type{S},
+) where {S<:_ScalarRows}
+    copyto!(result, view(workspace.model.constant, _scalar_rows(workspace, S)))
     return LinearAlgebra.mul!(
         result,
-        workspace.scalar_jacobian_transpose',
+        _scalar_transpose(workspace, S)',
         x,
         true,
         true,
