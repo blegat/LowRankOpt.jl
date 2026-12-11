@@ -1,6 +1,6 @@
 """
     ModelWorkspace(model::Model; dense_condition = default_dense_condition(),
-                   schur = true, jacobian = true)
+                   schur = true, jacobian = true, dense_columns = false)
 
 Workspaces for native Jacobian products and Schur assembly. This is not an
 NLPModels model: `model` retains the free variables, cone constraints, and
@@ -9,7 +9,10 @@ Jacobian products apply the minus sign in `C[i] - sum(A[i,j] * x[j])`.
 
 Use `schur = false` for Jacobian products without Schur assembly storage.
 Use `jacobian = false, schur = false` when the solver builds its own KKT
-operators. Scalar Jacobian products remain available. Reconfiguring an
+operators. Use `dense_columns = true, schur = false` when that solver
+reads the PSD coefficients with [`dense_columns`](@ref): they are then
+stored densely on their nonzero columns and also used for the Jacobian
+products. Scalar Jacobian products remain available. Reconfiguring an
 existing workspace preserves any buffers that are still needed. SOC products
 use cached native Jacobian blocks. SOC Schur systems are assembled by the
 solver; select `schur = false` for models with native SOC constraints.
@@ -30,16 +33,14 @@ function ModelWorkspace(
     dense_condition = default_dense_condition(),
     schur::Bool = true,
     jacobian::Bool = true,
+    dense_columns::Bool = false,
 )
-    if schur && !jacobian
-        throw(ArgumentError("Schur workspaces require Jacobian buffers."))
-    end
-    _check_soc_schur(model, schur)
+    _check_buffers(model, schur, jacobian, dense_columns)
     scalar_jacobian = model.jacobian[1:num_scalars(model), :]
     return ModelWorkspace(
         model,
-        jacobian ? buffer_for_coefficients(model) : nothing,
-        jacobian ? buffer_for_jprod(model) : nothing,
+        jacobian ? buffer_for_coefficients(model; dense_columns) : nothing,
+        jacobian ? buffer_for_jprod(model; dense_columns) : nothing,
         schur ? buffer_for_schur_complement(model, dense_condition) : nothing,
         SparseArrays.sparse(scalar_jacobian'),
         _soc_jacobian_buffers(model, jacobian),
@@ -51,21 +52,23 @@ function ModelWorkspace(
     dense_condition = default_dense_condition(),
     schur::Bool = true,
     jacobian::Bool = true,
+    dense_columns::Bool = false,
 )
-    if schur && !jacobian
-        throw(ArgumentError("Schur workspaces require Jacobian buffers."))
-    end
-    _check_soc_schur(workspace.model, schur)
+    _check_buffers(workspace.model, schur, jacobian, dense_columns)
     has_jacobian = !isnothing(workspace.coefficient_buffer)
-    if jacobian == has_jacobian && schur == !isnothing(workspace.schur_buffer)
+    reuse = has_jacobian && _has_dense_columns(workspace) == dense_columns
+    if jacobian == has_jacobian &&
+       (!jacobian || reuse) &&
+       schur == !isnothing(workspace.schur_buffer)
         return workspace
     end
     coefficients, products = if !jacobian
         nothing, nothing
-    elseif has_jacobian
+    elseif reuse
         workspace.coefficient_buffer, workspace.jprod_buffer
     else
-        buffer_for_coefficients(workspace.model), buffer_for_jprod(workspace.model)
+        buffer_for_coefficients(workspace.model; dense_columns),
+        buffer_for_jprod(workspace.model; dense_columns)
     end
     schur_buffer = if !schur
         nothing
@@ -83,6 +86,25 @@ function ModelWorkspace(
         jacobian && has_jacobian ? workspace.soc_jacobian_transpose :
         _soc_jacobian_buffers(workspace.model, jacobian),
     )
+end
+
+function _check_buffers(model::Model, schur, jacobian, dense_columns)
+    if schur && !jacobian
+        throw(ArgumentError("Schur workspaces require Jacobian buffers."))
+    end
+    if dense_columns && (schur || !jacobian)
+        throw(
+            ArgumentError(
+                "Dense columns require Jacobian buffers and `schur = false`.",
+            ),
+        )
+    end
+    return _check_soc_schur(model, schur)
+end
+
+function _has_dense_columns(workspace::ModelWorkspace)
+    return workspace.coefficient_buffer isa
+           AbstractVector{<:DenseColumnCoefficients}
 end
 
 function _check_soc_schur(model::Model, schur)
@@ -119,9 +141,15 @@ function _require_jacobian(workspace::ModelWorkspace)
     return
 end
 
-function buffer_for_jprod(model::Model)
+function buffer_for_jprod(model::Model{T}; dense_columns = false) where {T}
     if iszero(num_matrices(model))
         return nothing
+    end
+    if dense_columns
+        return [
+            zeros(T, side_dimension(model, i), side_dimension(model, i)) for
+            i in matrix_indices(model)
+        ]
     end
     return map(Base.Fix1(buffer_for_jprod, model), matrix_indices(model))
 end
@@ -219,7 +247,15 @@ function _coefficient_buffer(components, i, d, nvar, ::Type{T}) where {T}
     return A
 end
 
-function buffer_for_coefficients(model::Model{T}) where {T}
+function buffer_for_coefficients(
+    model::Model{T};
+    dense_columns = false,
+) where {T}
+    if dense_columns
+        return [
+            DenseColumnCoefficients(model, i) for i in matrix_indices(model)
+        ]
+    end
     buffers =
         Union{SparseArrays.SparseMatrixCSC{T,Int64},RankOneCoefficients{T}}[
             buffer_for_coefficients(model, i) for i in matrix_indices(model)
