@@ -304,3 +304,30 @@ the reformulation.
 Conic Farkas and recession certificates are checked independently of solver
 termination heuristics by `infeasibility_certificate` and
 `recession_certificate`.
+
+### GPU constraint and Jacobian evaluation
+
+Build the model once on the CPU and copy its affine data to a dense
+workspace on the device. The same operations accept either flat vectors
+or a `ShapedConeVector` of scalar rows and PSD matrices. Scalar rows
+include inequalities and equalities in the model's native order. Models
+with native second-order cone blocks require the CPU workspace.
+
+```julia
+import CUDA
+import LowRankOpt as LRO
+
+workspace = LRO.DenseModelWorkspace(model, CUDA.CuArray)
+x = CUDA.zeros(eltype(model.b), model.meta.nvar)
+constraints = similar(x, model.meta.ncon)
+gradient = similar(x)
+LRO.cons!(workspace, x, constraints)
+LRO.jprod!(workspace, x, constraints)
+LRO.jtprod!(workspace, constraints, gradient)
+```
+
+For a single PSD block, pass `LRO.MatrixIndex(i)` as the last argument
+and supply a matrix for the constraint value or multiplier. The workspace
+stores dense coefficient columns for each block, including structural zeros.
+All matrix products run on the chosen array backend. The existing sparse
+CPU workspace remains available through `LRO.ModelWorkspace(model)`.
