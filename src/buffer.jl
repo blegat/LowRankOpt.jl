@@ -730,9 +730,10 @@ function jtprod!(
     )
 end
 
-_cone_vector(x::AbstractConeVector, ::Model) = x
-function _cone_vector(x::AbstractVector, model::Model)
-    return VectorizedConeVector(x, model.dim)
+_cone_vector(x::AbstractVector, model::Model) = _cone_vector(x, model.dim)
+_cone_vector(x::AbstractConeVector, ::ConeDimensions) = x
+function _cone_vector(x::AbstractVector, dim::ConeDimensions)
+    return VectorizedConeVector(x, dim)
 end
 
 """
