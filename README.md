@@ -333,3 +333,15 @@ and supply a matrix for the constraint value or multiplier. The GPU
 example uploads the nonzeros of each block's Jacobian and its compressed
 column indices. The objective, constants and output blocks stay dense.
 The original CPU workspace is available through `LRO.ModelWorkspace(model)`.
+
+### GPU Schur complement
+
+For PSD blocks with sparse GPU coefficients, `LRO.schur_complement!(workspace,
+L, R, H)` fills the dense device matrix `H` with the sum of
+`⟨Aᵢⱼ, Lᵢ Aᵢₖ Rᵢ⟩` over blocks `i` for each pair `j, k`. Supply symmetric
+GPU matrices in two shaped cone vectors. Pass a single scaling vector
+`W` for `L = R = W` via `LRO.schur_complement!(workspace, W, H)`.
+
+Each GPU thread contracts a pair of sparse coefficient columns directly.
+This works best for matrices with very few nonzeros. For example, each
+pair of edge constraints in a Lovász theta SDP needs just four products.
