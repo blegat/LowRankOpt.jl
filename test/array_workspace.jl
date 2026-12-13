@@ -10,6 +10,19 @@ import JLArrays as JL
 import LowRankOpt as LRO
 import NLPModels
 
+# Test-only type piracy until JLArrays supports sparse mul! and its adjoint.
+# Delegate just the product to SparseArrays with scalar indexing still disabled.
+function LinearAlgebra.mul!(
+    y::JL.JLVector,
+    A::Union{JL.JLSparseMatrixCSC,Adjoint{<:Any,<:JL.JLSparseMatrixCSC}},
+    x::JL.JLVector,
+    α::Number,
+    β::Number,
+)
+    M = A isa Adjoint ? SparseMatrixCSC(parent(A))' : SparseMatrixCSC(A)
+    return copyto!(y, mul!(Array(y), M, Array(x), α, β))
+end
+
 function check_products(model, array_type, coefficient_type)
     w = LRO.ArrayModelWorkspace(model, array_type; coefficient_type)
     @test LRO.buffer_for_coefficients(w, LRO.ScalarIndex) isa coefficient_type
@@ -54,12 +67,8 @@ function check_products(model, array_type, coefficient_type)
                 vec(Matrix(LRO.coefficient(model, j, i))) for j in eachindex(x)
             ]...,
         )
-        if issparse(coefficients)
-            @test nnz(coefficients) == count(!iszero, reference)
-            @test SparseMatrixCSC(coefficients) == reference
-        else
-            @test Array(coefficients) == reference
-        end
+        @test nnz(coefficients) == count(!iszero, reference)
+        @test SparseMatrixCSC(coefficients) == reference
         V = reshape(T.(1:(d^2)), d, d)
         matrix = array_type(V)
         LRO.jprod!(w, dx, matrix, i, T(2))
@@ -114,9 +123,7 @@ end
     @test cone.scalars == [1.0, 2.0]
     test_storage(Array, SparseMatrixCSC)
     JL.allowscalar(false)
-    # JLArrays has no sparse mul! for the Jacobian products. The Schur
-    # tests use JLSparseMatrixCSC directly.
-    test_storage(JL.JLArray, JL.JLArray)
+    test_storage(JL.JLArray, JL.JLSparseMatrixCSC)
 end
 
 end
