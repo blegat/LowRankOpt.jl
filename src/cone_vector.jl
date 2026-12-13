@@ -1,8 +1,8 @@
 struct ConeDimensions
-    num_scalars::Int64
-    second_order_dimensions::Vector{Int64}
-    side_dimensions::Vector{Int64}
-    offsets::Vector{Int64}
+    num_scalars::Int
+    second_order_dimensions::Vector{Int}
+    side_dimensions::Vector{Int}
+    offsets::Vector{Int}
 end
 function ConeDimensions(n, dimensions, offsets)
     return ConeDimensions(n, Int[], dimensions, offsets)

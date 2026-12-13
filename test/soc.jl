@@ -32,6 +32,10 @@ end
     dim = LRO.ConeDimensions(1, [3], [2], [4, 8])
     flat = collect(1.0:8)
     vector = LRO.VectorizedConeVector(flat, dim)
+    # GPU array views require native Int ranges, including on 32-bit Julia.
+    @test Base.to_index(vector, LRO.ScalarIndex) === Base.OneTo(1)
+    @test Base.to_index(vector, LRO.SOCIndex(1)) === 2:4
+    @test Base.to_index(vector, LRO.MatrixIndex(1)) === 5:8
     shaped = LRO.ShapedConeVector([1.0], [[2.0, 3, 4]], [[5.0 7; 6 8]])
     @test only(LRO.second_order_indices(vector)) == LRO.SOCIndex(1)
     @test getindex.((vector, shaped), LRO.SOCIndex(1)) == ([2, 3, 4], [2, 3, 4])
