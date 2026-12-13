@@ -18,6 +18,20 @@ struct ScalarIndex
     value::Int64
 end
 
+"""
+    NonnegativesIndex
+    ZerosIndex
+
+Select the rows `d_lin - C_lin' * x ≥ 0`, respectively `d_eq - C_eq' * x = 0`,
+of the scalar block `ScalarIndex` in the `jprod!`, `jtprod!` and `cons!` of a
+`ModelWorkspace`. Solvers handling the two kinds of rows differently, e.g.,
+with a barrier for the first and free multipliers for the second, use them
+instead of `ScalarIndex`.
+"""
+struct NonnegativesIndex end
+struct ZerosIndex end
+const _ScalarRows = Union{ScalarIndex,NonnegativesIndex,ZerosIndex}
+
 struct SOCIndex
     value::Int64
 end
