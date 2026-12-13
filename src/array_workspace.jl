@@ -40,16 +40,17 @@ function ArrayModelWorkspace(model::Model, array_type; coefficient_type)
     ns = num_scalars(model)
     # Slice the assembled native Jacobian to include every coefficient
     # representation, including overlapping components and rank-one terms.
-    coefficients = map(matrix_indices(model)) do i
-        rows = (model.dim.offsets[i.value]+1):model.dim.offsets[i.value+1]
-        return columns(rows)
-    end
+    scalar_coefficients = columns(1:ns)
+    offsets = model.dim.offsets
+    coefficients = typeof(scalar_coefficients)[
+        columns((offsets[i]+1):offsets[i+1]) for i in eachindex(model.C)
+    ]
     return ArrayModelWorkspace(
         array_type(model.b),
-        [array_type(Matrix(c)) for c in model.C],
+        array_type.(Matrix.(model.C)),
         coefficients,
         array_type(model.constant[1:ns]),
-        columns(1:ns),
+        scalar_coefficients,
         model.dim,
     )
 end

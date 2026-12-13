@@ -345,3 +345,9 @@ GPU matrices in two shaped cone vectors. Pass a single scaling vector
 Each GPU thread contracts a pair of sparse coefficient columns directly.
 This works best for matrices with very few nonzeros. For example, each
 pair of edge constraints in a Lovász theta SDP needs just four products.
+
+The Schur kernel uses KernelAbstractions.jl and runs on the backend of
+`H`. The tests run this kernel on the CPU with `JLArray` outputs,
+`JLSparseMatrixCSC` coefficients and scalar indexing disabled. They
+require no CUDA installation. Jacobian products rely on the backend's
+`mul!`, which CUDA supplies through cuSPARSE.

@@ -3,26 +3,26 @@
 # Use of this source code is governed by an MIT-style license that can be found
 # in the LICENSE.md file or at https://opensource.org/licenses/MIT.
 
-module LowRankOptCUDAExt
+module LowRankOptGPUArraysExt
 
-import CUDA
+using KernelAbstractions
+import GPUArrays
 import LowRankOpt as LRO
 import SparseArrays as SA
 
 const SparseWorkspace =
-    LRO.ArrayModelWorkspace{<:Any,<:Any,<:CUDA.cuSPARSE.CuSparseMatrixCSC}
+    LRO.ArrayModelWorkspace{<:Any,<:Any,<:GPUArrays.AbstractGPUSparseMatrixCSC}
 
 # One thread per pair of coefficient columns. For a theta edge each
 # column has just two entries, so the inner product needs four terms.
-function schur_kernel!(H, pointers, rows, values, L, R, n)
-    i = (CUDA.blockIdx().x - Int32(1)) * CUDA.blockDim().x + CUDA.threadIdx().x
-    j = (CUDA.blockIdx().y - Int32(1)) * CUDA.blockDim().y + CUDA.threadIdx().y
-    if j <= i <= size(H, 1)
+@kernel function schur_kernel!(H, pointers, rows, values, L, R, n)
+    i, j = @index(Global, NTuple)
+    if j <= i
         acc = zero(eltype(H))
         @inbounds for p in pointers[i]:(pointers[i+1]-1)
-            c, r = divrem(Int32(rows[p] - 1), n)
+            c, r = divrem(rows[p] - one(n), n)
             for q in pointers[j]:(pointers[j+1]-1)
-                b, a = divrem(Int32(rows[q] - 1), n)
+                b, a = divrem(rows[q] - one(n), n)
                 acc += values[p] * values[q] * L[r+1, a+1] * R[c+1, b+1]
             end
         end
@@ -31,15 +31,14 @@ function schur_kernel!(H, pointers, rows, values, L, R, n)
             @inbounds H[j, i] += acc
         end
     end
-    return
 end
 
 function LRO.add_schur_complement!(
     w::SparseWorkspace,
     i::LRO.MatrixIndex,
-    L::CUDA.CuMatrix,
-    R::CUDA.CuMatrix,
-    H::CUDA.CuMatrix,
+    L::GPUArrays.AbstractGPUMatrix,
+    R::GPUArrays.AbstractGPUMatrix,
+    H::GPUArrays.AbstractGPUMatrix,
 )
     A = LRO.buffer_for_coefficients(w, i)
     n = LRO.side_dimension(w, i)
@@ -48,22 +47,27 @@ function LRO.add_schur_complement!(
         throw(DimensionMismatch("Invalid Schur complement dimensions."))
     end
     if m > 0
-        threads = (16, 16)
-        blocks = cld.(size(H), threads)
-        CUDA.@cuda threads = threads blocks = blocks schur_kernel!(
+        kernel! = schur_kernel!(KernelAbstractions.get_backend(H), (16, 16))
+        kernel!(
             H,
             SA.getcolptr(A),
             SA.rowvals(A),
             SA.nonzeros(A),
             L,
             R,
-            Int32(n),
+            SA.indtype(A)(n);
+            ndrange = size(H),
         )
     end
     return H
 end
 
-function LRO.schur_complement!(w::SparseWorkspace, L, R, H::CUDA.CuMatrix)
+function LRO.schur_complement!(
+    w::SparseWorkspace,
+    L,
+    R,
+    H::GPUArrays.AbstractGPUMatrix,
+)
     if LRO.num_scalars(w) > 0
         throw(ArgumentError("GPU Schur assembly requires PSD blocks only."))
     end
@@ -74,7 +78,11 @@ function LRO.schur_complement!(w::SparseWorkspace, L, R, H::CUDA.CuMatrix)
     return H
 end
 
-function LRO.schur_complement!(w::SparseWorkspace, W, H::CUDA.CuMatrix)
+function LRO.schur_complement!(
+    w::SparseWorkspace,
+    W,
+    H::GPUArrays.AbstractGPUMatrix,
+)
     return LRO.schur_complement!(w, W, W, H)
 end
 

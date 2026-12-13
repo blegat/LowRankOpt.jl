@@ -6,13 +6,14 @@
 module TestArrayWorkspace
 
 using Test, SparseArrays, LinearAlgebra
-import CUDA
+import JLArrays as JL
 import LowRankOpt as LRO
 import NLPModels
 
 function check_products(model, array_type, coefficient_type)
     w = LRO.ArrayModelWorkspace(model, array_type; coefficient_type)
     @test LRO.buffer_for_coefficients(w, LRO.ScalarIndex) isa coefficient_type
+    @test eltype(w.coefficient_buffer) <: coefficient_type
     @test w.b isa array_type
     @test Array(w.b) == model.b
     @test LRO.num_scalars(w) == LRO.num_scalars(model)
@@ -53,8 +54,12 @@ function check_products(model, array_type, coefficient_type)
                 vec(Matrix(LRO.coefficient(model, j, i))) for j in eachindex(x)
             ]...,
         )
-        @test nnz(coefficients) == count(!iszero, reference)
-        @test SparseMatrixCSC(coefficients) == reference
+        if issparse(coefficients)
+            @test nnz(coefficients) == count(!iszero, reference)
+            @test SparseMatrixCSC(coefficients) == reference
+        else
+            @test Array(coefficients) == reference
+        end
         V = reshape(T.(1:(d^2)), d, d)
         matrix = array_type(V)
         LRO.jprod!(w, dx, matrix, i, T(2))
@@ -108,12 +113,10 @@ end
         LRO.ShapedConeVector{Float64,Matrix{Float64}}([1, 2], Matrix{Float64}[])
     @test cone.scalars == [1.0, 2.0]
     test_storage(Array, SparseMatrixCSC)
-    if CUDA.functional()
-        CUDA.allowscalar(false)
-        test_storage(CUDA.CuArray, CUDA.cuSPARSE.CuSparseMatrixCSC)
-    else
-        @test_skip CUDA.functional()
-    end
+    JL.allowscalar(false)
+    # JLArrays has no sparse mul! for the Jacobian products. The Schur
+    # tests use JLSparseMatrixCSC directly.
+    test_storage(JL.JLArray, JL.JLArray)
 end
 
 end
