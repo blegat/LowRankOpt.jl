@@ -122,8 +122,13 @@ end
         LRO.ShapedConeVector{Float64,Matrix{Float64}}([1, 2], Matrix{Float64}[])
     @test cone.scalars == [1.0, 2.0]
     test_storage(Array, SparseMatrixCSC)
-    JL.allowscalar(false)
-    test_storage(JL.JLArray, JL.JLSparseMatrixCSC)
+    # POCL kernels fail on i686 (JuliaGPU/GPUCompiler.jl#1085).
+    if Sys.WORD_SIZE == 32
+        @test_skip test_storage(JL.JLArray, JL.JLSparseMatrixCSC)
+    else
+        JL.allowscalar(false)
+        test_storage(JL.JLArray, JL.JLSparseMatrixCSC)
+    end
 end
 
 end
