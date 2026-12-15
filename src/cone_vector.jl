@@ -1,8 +1,8 @@
 struct ConeDimensions
-    num_scalars::Int64
-    second_order_dimensions::Vector{Int64}
-    side_dimensions::Vector{Int64}
-    offsets::Vector{Int64}
+    num_scalars::Int
+    second_order_dimensions::Vector{Int}
+    side_dimensions::Vector{Int}
+    offsets::Vector{Int}
 end
 function ConeDimensions(n, dimensions, offsets)
     return ConeDimensions(n, Int[], dimensions, offsets)
@@ -108,17 +108,22 @@ end
 Base.setindex!(s::VectorizedConeVector, v, i::Integer) = setindex!(s.x, v, i)
 Base.getindex(s::VectorizedConeVector, i::Integer) = getindex(s.x, i)
 
-struct ShapedConeVector{T,MT<:AbstractMatrix{T}} <: AbstractConeVector{T}
-    scalars::Vector{T}
-    second_order::Vector{Vector{T}}
+struct ShapedConeVector{T,MT<:AbstractMatrix{T},V<:AbstractVector{T}} <:
+       AbstractConeVector{T}
+    scalars::V
+    second_order::Vector{V}
     matrices::Vector{MT}
 end
 
-function ShapedConeVector(scalars::Vector{T}, matrices) where {T}
-    return ShapedConeVector(scalars, Vector{T}[], matrices)
+function ShapedConeVector(scalars::V, matrices) where {V<:AbstractVector}
+    return ShapedConeVector(scalars, V[], matrices)
 end
 function ShapedConeVector{T,MT}(scalars, matrices) where {T,MT}
     return ShapedConeVector{T,MT}(scalars, Vector{T}[], matrices)
+end
+function ShapedConeVector{T,MT}(scalars, second_order, matrices) where {T,MT}
+    v = convert(AbstractVector{T}, scalars)
+    return ShapedConeVector{T,MT,typeof(v)}(v, second_order, matrices)
 end
 num_second_order_cones(x::ShapedConeVector) = length(x.second_order)
 _soc_index(i)::SOCIndex = SOCIndex(i)
