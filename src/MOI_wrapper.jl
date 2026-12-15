@@ -15,10 +15,14 @@ const OptimizerCache{T} = MOI.Utilities.GenericModel{
     MOI.Utilities.VariablesContainer{T},
     MOI.Utilities.MatrixOfConstraints{
         T,
-        MOI.Utilities.MutableSparseMatrixCSC{
+        # Stored row by row: its parent is the transposed matrix we need
+        LinearAlgebra.Transpose{
             T,
-            Int64,
-            MOI.Utilities.OneBasedIndexing,
+            MOI.Utilities.MutableSparseMatrixCSC{
+                T,
+                Int64,
+                MOI.Utilities.OneBasedIndexing,
+            },
         },
         Vector{T},
         LinearCones{T},
@@ -478,8 +482,7 @@ function MOI.copy_to(
     MOI.empty!(dest)
     Cd_lin = src.model.constraints
     SM = SparseArrays.SparseMatrixCSC{T,Int64}
-    C_lin = convert(SM, Cd_lin.coefficients)
-    C_lin = -convert(SM, C_lin')
+    C_lin = -convert(SM, parent(Cd_lin.coefficients))
     n_ineq = MOI.Utilities.num_rows(Cd_lin.sets, NNG)
     eq = (n_ineq+1):size(C_lin, 2)
     C_eq = C_lin[:, eq]
