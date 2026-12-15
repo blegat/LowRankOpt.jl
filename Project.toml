@@ -4,9 +4,9 @@ authors = ["Benoît Legat <benoit.legat@gmail.com>"]
 version = "0.3.0"
 
 [deps]
-FastLapackInterface = "29a986be-02c6-4525-aec4-84b980013641"
 FillArrays = "1a297f60-69ca-5386-bcde-b61e274b549b"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+MadCore = "a65213e2-99b2-4dc2-8349-7a266ca2b67f"
 MathOptInterface = "b8f27783-ece8-5eb3-8dc8-9495eed66fee"
 MutableArithmetics = "d8a4904e-b15c-11e9-3269-09a3773c0cb0"
 NLPModels = "a4795742-8479-5a88-8948-cc11e1c8c1a6"
@@ -23,10 +23,10 @@ Dualization = "191a621a-6537-11e9-281d-650236a99e60"
 DualizationExt = "Dualization"
 
 [compat]
-FastLapackInterface = "2"
 Dualization = "0.5.10, 0.6, 0.7"
 FillArrays = "1.13"
 LinearAlgebra = "1.10"
+MadCore = "0.12.2"
 MathOptInterface = "1.40"
 MutableArithmetics = "1.6.4"
 NLPModels = "0.21.5"

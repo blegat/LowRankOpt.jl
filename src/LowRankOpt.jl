@@ -5,8 +5,8 @@
 
 module LowRankOpt
 
-import FastLapackInterface
 import LinearAlgebra
+import MadCore
 import SparseArrays
 import UnsafeArrays
 import MathOptInterface as MOI

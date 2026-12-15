@@ -56,27 +56,31 @@ function check_workspace(::Type{T}) where {T}
     return
 end
 
-function eigenvectors_allocations(workspace, A)
-    return @allocated LRO.eigen!(workspace, A; vectors = true)
+function eigen_allocations(workspace, A, vectors)
+    return @allocated LRO.eigen!(workspace, A; vectors)
 end
 
-# Above 25, `syevd` uses divide and conquer, which checks the size of the work
-# arrays.
-function check_syevd(::Type{T}) where {T}
+# Above 25, SYEVD uses its divide-and-conquer workspace.
+function check_lapack(::Type{T}) where {T}
     n = 40
     B = randn(T, n, n)
     input = B + B'
-    workspace = LRO.EigenWorkspace(zeros(T, n, n))
-    for _ in 1:2
-        A = copy(input)
-        values, vectors = LRO.eigen!(workspace, A; vectors = true)
-        @test vectors === A
-        @test values ≈ eigvals(Symmetric(input))
-        @test input * vectors ≈ vectors * Diagonal(values) rtol = 100eps(T)
-        @test length(workspace.syevd_work) == 1 + 6n + 2n^2
-        @test length(workspace.syevd_iwork) == 3 + 5n
+    expected = eigvals(Symmetric(input))
+    A = copy(input)
+    workspace = LRO.EigenWorkspace(A)
+    for vectors in (false, true)
+        for _ in 1:2
+            copyto!(A, input)
+            A[2, 1] = T(NaN) # Only the upper triangle is valid.
+            values, V = LRO.eigen!(workspace, A; vectors, abstol = eps(T))
+            @test values ≈ expected
+            @test V === A
+            if vectors
+                @test input * V ≈ V * Diagonal(values) rtol = 100eps(T)
+            end
+        end
+        @test eigen_allocations(workspace, copy(input), vectors) == 0
     end
-    @test eigenvectors_allocations(workspace, copy(input)) == 0
     return
 end
 
@@ -135,7 +139,7 @@ end
             @testset "$T" begin
                 check_workspace(T)
                 if T != BigFloat
-                    check_syevd(T)
+                    check_lapack(T)
                 end
             end
         end
