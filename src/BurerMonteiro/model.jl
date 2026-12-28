@@ -5,7 +5,14 @@ mutable struct Model{S,T,D<:LRO.DualModel{T},JTB} <:
     meta::NLPModels.NLPModelMeta{T,Vector{T}}
     counters::NLPModels.Counters
     jtprod_buffer::JTB
-    function Model{S}(model::D, ranks) where {S,T,D<:LRO.DualModel{T}}
+    # Upper bound on the ranks. The current ranks are `dim.ranks`: solvers start
+    # with these and may increase them with `set_rank!` up to `maxranks`.
+    maxranks::Vector{Int64}
+    function Model{S}(
+        model::D,
+        ranks,
+        maxranks = ranks,
+    ) where {S,T,D<:LRO.DualModel{T}}
         dim = Dimensions{S}(model, ranks)
         jtprod_buffer = buffer_for_jtprod(model, dim)
         return new{S,T,D,typeof(jtprod_buffer)}(
@@ -14,6 +21,7 @@ mutable struct Model{S,T,D<:LRO.DualModel{T},JTB} <:
             meta(dim, LRO.cons_constant(model)),
             NLPModels.Counters(),
             jtprod_buffer,
+            maxranks,
         )
     end
 end

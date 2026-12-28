@@ -110,11 +110,28 @@ function MOI.set(optimizer::Optimizer, param::MOI.RawOptimizerAttribute, value)
         end
     end
     optimizer.options[param.name] = value
+    if param.name in SOLVER_OPTIONS
+        # These are given to the constructor so the solver has to be rebuilt
+        optimizer.solver = nothing
+    end
     return
 end
 
 function MOI.get(optimizer::Optimizer, param::MOI.RawOptimizerAttribute)
     return optimizer.options[param.name]
+end
+
+# MaxRank
+
+MOI.supports(::Optimizer, ::MaxRank) = true
+
+function MOI.set(optimizer::Optimizer, ::MaxRank, value)
+    MOI.set(optimizer, MOI.RawOptimizerAttribute("maxrank"), value)
+    return
+end
+
+function MOI.get(optimizer::Optimizer, ::MaxRank)
+    return get(optimizer.options, "maxrank", default_maxrank)
 end
 
 # MOI.Silent
@@ -173,13 +190,29 @@ function MOI.supports_constraint(
     )
 end
 
-const SOLVER_OPTIONS = ["solver", "sub_solver", "ranks", "square_scalars"]
+const SOLVER_OPTIONS =
+    ["solver", "sub_solver", "ranks", "maxrank", "square_scalars"]
 
 # Options consumed while building the `Model` in `copy_to`; they must not be
 # forwarded to the solver constructor nor to `solve!`.
 const MODEL_OPTIONS = ["detect_rank_one", "detect_one_hot", "dense_condition"]
 
+function _build_solver!(dest::Optimizer)
+    options = Dict{Symbol,Any}(
+        Symbol(key) => dest.options[key] for key in keys(dest.options) if
+        key in SOLVER_OPTIONS && key != "solver"
+    )
+    if haskey(dest.options, "dense_condition")
+        options[:dense_condition] = dest.options["dense_condition"]
+    end
+    dest.solver = dest.options["solver"](dest.model; options...)
+    return
+end
+
 function MOI.optimize!(model::Optimizer)
+    if isnothing(model.solver)
+        _build_solver!(model)
+    end
     options = Dict{Symbol,Any}(
         Symbol(key) => model.options[key] for key in keys(model.options) if
         !(key in SOLVER_OPTIONS) && !(key in MODEL_OPTIONS)
@@ -523,17 +556,10 @@ function MOI.copy_to(
                              dest.objective_constant,
     )
     _copy_soc_constraints!(dest, src)
-    # FIXME this does not work if an option is changed between `MOI.copy_to` and `MOI.optimize!`
+    # FIXME this does not work if one of `MODEL_OPTIONS` is changed between `MOI.copy_to` and `MOI.optimize!`
     dest.lin_cones = deepcopy(Cd_lin.sets)
     append!(dest.constraint_sets, S for (_, S) in constraint_types)
-    options = Dict{Symbol,Any}(
-        Symbol(key) => dest.options[key] for key in keys(dest.options) if
-        key in SOLVER_OPTIONS && key != "solver"
-    )
-    if haskey(dest.options, "dense_condition")
-        options[:dense_condition] = dest.options["dense_condition"]
-    end
-    dest.solver = dest.options["solver"](dest.model; options...)
+    _build_solver!(dest)
     index_map = MOI.Utilities.identity_index_map(src)
     vis_src = MOI.get(src, MOI.ListOfVariableIndices())
     # Just to throw a nice error saying we don't support such attributes
@@ -734,8 +760,43 @@ function MOI.get(
 ) where {T,S<:Union{NNG,ZRO}}
     MOI.check_result_index_bounds(optimizer, attr)
     rows = MOI.Utilities.rows(optimizer.lin_cones, ci)
-    sol = MOI.get(optimizer, DualSolution())
-    return sol[ScalarIndex][rows]
+    scalars = MOI.get(optimizer, DualSolution())[ScalarIndex]
+    # With squared scalars, it is a `VectorLazyMap` which can only be indexed by
+    # integers
+    return [scalars[i] for i in rows]
+end
+
+"""
+    MOI.get(solver, attr::Factor, i::Union{MatrixIndex,Type{ScalarIndex}})
+
+Return the [`Factor`](@ref) of the `i`th positive semidefinite matrix or of all
+the nonnegative scalars.
+"""
+function MOI.get(
+    ::SolverCore.AbstractOptimizationSolver,
+    attr::Factor,
+    ::Union{MatrixIndex,Type{ScalarIndex}},
+)
+    msg = "The solver does not factorize this cone."
+    return throw(MOI.GetAttributeNotAllowed(attr, msg))
+end
+
+function MOI.get(
+    optimizer::Optimizer{T},
+    attr::Factor,
+    ci::MOI.ConstraintIndex{VAF{T},<:Union{PSD,LOW}},
+) where {T}
+    i = MatrixIndex(optimizer.lmi_id[ci])
+    return MOI.get(optimizer.solver, attr, i)
+end
+
+function MOI.get(
+    optimizer::Optimizer{T},
+    attr::Factor,
+    ci::MOI.ConstraintIndex{VAF{T},NNG},
+) where {T}
+    rows = MOI.Utilities.rows(optimizer.lin_cones, ci)
+    return MOI.get(optimizer.solver, attr, ScalarIndex)[rows]
 end
 
 function _copy_soc_constraints!(dest::Optimizer{T}, src) where {T}
