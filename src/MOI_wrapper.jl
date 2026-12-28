@@ -734,8 +734,10 @@ function MOI.get(
 ) where {T,S<:Union{NNG,ZRO}}
     MOI.check_result_index_bounds(optimizer, attr)
     rows = MOI.Utilities.rows(optimizer.lin_cones, ci)
-    sol = MOI.get(optimizer, DualSolution())
-    return sol[ScalarIndex][rows]
+    scalars = MOI.get(optimizer, DualSolution())[ScalarIndex]
+    # With squared scalars, it is a `VectorLazyMap` which can only be indexed by
+    # integers
+    return [scalars[i] for i in rows]
 end
 
 function _copy_soc_constraints!(dest::Optimizer{T}, src) where {T}
