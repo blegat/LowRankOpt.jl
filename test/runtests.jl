@@ -5,12 +5,14 @@
 
 using Test
 
-files_to_exclude = ["runtests.jl"]
-for file in readdir(@__DIR__)
+# Loading JLArrays changes CPU copyto! allocations under coverage on Julia 1.10.
+# Run the allocation tests before loading it.
+array_tests = ("array_schur.jl", "array_workspace.jl")
+for file in sort(readdir(@__DIR__); by = f -> f in array_tests)
     if isdir(joinpath(@__DIR__, file))
         include(joinpath(@__DIR__, file, "runtests.jl"))
     end
-    if !endswith(file, ".jl") || any(isequal(file), files_to_exclude)
+    if !endswith(file, ".jl") || file == "runtests.jl"
         continue
     end
     @testset "$(file)" begin

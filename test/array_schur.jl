@@ -56,7 +56,12 @@ function test_schur()
 end
 
 @testset "Sparse GPU Schur complement" begin
-    test_schur()
+    # POCL kernels fail on i686 (JuliaGPU/GPUCompiler.jl#1085).
+    if Sys.WORD_SIZE == 32
+        @test_skip test_schur()
+    else
+        test_schur()
+    end
 end
 
 end
