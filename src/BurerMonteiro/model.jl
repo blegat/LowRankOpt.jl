@@ -5,7 +5,8 @@ mutable struct Model{S,T,D<:LRO.DualModel{T},JTB} <:
     meta::NLPModels.NLPModelMeta{T,Vector{T}}
     counters::NLPModels.Counters
     jtprod_buffer::JTB
-    # Solvers increasing the rank with `set_rank!` should not exceed `maxranks`
+    # Upper bound on the ranks. The current ranks are `dim.ranks`: solvers start
+    # with these and may increase them with `set_rank!` up to `maxranks`.
     maxranks::Vector{Int64}
     function Model{S}(
         model::D,
