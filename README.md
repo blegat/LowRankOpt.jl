@@ -59,6 +59,17 @@ model = Model(LRO.Optimizer)
 set_attribute(model, "solver", LRO.BurerMonteiro.Solver)
 set_attribute(model, "sub_solver", Percival.PercivalSolver)
 ```
+The maximal rank of the factor of each `n × n` matrix involved in `m` constraints can
+be changed with the `LRO.MaxRank` attribute and the factor is obtained with the
+`LRO.Factor` attribute. These attributes are also supported by
+[SDPLR](https://github.com/jump-dev/SDPLR.jl).
+```julia
+model = Model(dual_optimizer(LRO.Optimizer)) # The factorized matrices are the variables
+# ...
+set_attribute(model, LRO.MaxRank(), (m, n) -> 2)
+optimize!(model)
+MOI.get(model, LRO.Factor(), VariableInSetRef(X))
+```
 You can replace Percival with any other [JSO](https://jso.dev/) solver (only first order at the moment).
 You can also use [SDPLRPlus](https://github.com/luotuoqingshan/SDPLRPlus.jl), but it's a WIP so at the moment, you need to checkout [this branch](https://github.com/luotuoqingshan/SDPLRPlus.jl/pull/20).
 
@@ -173,9 +184,9 @@ julia> objective_value(model)
 julia> con_ref = VariableInSetRef(model[:dot_prod_set]);
 ```
 
-Use `LRO.InnerAttribute` to request the `SDPLR.Factor` attribute.
+Use `LRO.InnerAttribute` to request the `LRO.Factor` attribute.
 ```julia-repl
-julia> MOI.get(model, LRO.InnerAttribute(SDPLR.Factor()), VariableInSetRef(model[:dot_prod_set]))
+julia> MOI.get(model, LRO.InnerAttribute(LRO.Factor()), VariableInSetRef(model[:dot_prod_set]))
 4×3 Matrix{Float64}:
   0.949505   0.31101    0.0414433
  -0.950269  -0.308646  -0.0415714
@@ -196,7 +207,7 @@ For the MAX-CUT problem, we know there exists a rank-1 solution where
 the entries of the factor are `-1` or `1` depending on the side of the cut
 the nodes are on. Let's now be greedy and search for a solution of rank-1.
 ```julia
-julia> set_attribute(model, "maxrank", (m, n) -> 1)
+julia> set_attribute(model, LRO.MaxRank(), (m, n) -> 1)
 
 julia> optimize!(model)
 
@@ -220,7 +231,7 @@ julia> optimize!(model)
 DIMACS error measures: 7.12e-07 0.00e+00 0.00e+00 1.31e-05 1.59e-06 -7.81e-06
 
 
-julia> MOI.get(model, LRO.InnerAttribute(SDPLR.Factor()), VariableInSetRef(model[:dot_prod_set]))
+julia> MOI.get(model, LRO.InnerAttribute(LRO.Factor()), VariableInSetRef(model[:dot_prod_set]))
 4×1 Matrix{Float64}:
  -0.9999998713637199
   0.9999995531365233

@@ -12,7 +12,8 @@ function Dimensions{S}(model::LRO.DualModel, ranks) where {S}
         [LRO.side_dimension(model, i) for i in LRO.matrix_indices(model)]
     num_scalars = LRO.num_scalars(model)
     offsets = num_scalars .+ [0; cumsum(side_dimensions .* ranks)]
-    return Dimensions{S}(num_scalars, side_dimensions, ranks, offsets)
+    # `set_rank!` modifies the ranks
+    return Dimensions{S}(num_scalars, side_dimensions, copy(ranks), offsets)
 end
 
 Base.broadcastable(d::Dimensions) = Ref(d)

@@ -10,5 +10,9 @@ import LowRankOpt
 
 Dualization.dual_attribute(attr::LowRankOpt.RawStatus) = attr
 Dualization.dual_attribute(attr::LowRankOpt.DualSolution) = attr
+Dualization.dual_attribute(attr::LowRankOpt.Factor) = attr
+function Dualization.dual_attribute(attr::LowRankOpt.InnerAttribute)
+    return LowRankOpt.InnerAttribute(Dualization.dual_attribute(attr.inner))
+end
 
 end
