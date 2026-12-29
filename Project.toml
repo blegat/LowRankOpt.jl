@@ -28,7 +28,7 @@ LowRankOptGPUArraysExt = ["GPUArrays", "KernelAbstractions"]
 [compat]
 Dualization = "0.5.10, 0.6, 0.7"
 FillArrays = "1.13"
-GPUArrays = "11.5.14, 12"
+GPUArrays = "11.5.14, 12, 13.0"
 KernelAbstractions = "0.9, 0.10"
 LinearAlgebra = "1.10"
 MadCore = "0.12.2"
