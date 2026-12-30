@@ -265,10 +265,9 @@ function errors(
     end
     for i in second_order_indices(model)
         s, y = S[i], Y[i]
-        primal_cone =
-            max(primal_cone, LinearAlgebra.norm(view(s, 2:length(s))) - s[1])
-        dual_cone =
-            max(dual_cone, LinearAlgebra.norm(view(y, 2:length(y))) + y[1])
+        rotated = is_rotated(model, i)
+        primal_cone = max(primal_cone, _soc_violation(s, rotated))
+        dual_cone = max(dual_cone, _soc_violation(-y, rotated))
         complementarity -= LinearAlgebra.dot(s, y)
     end
     obj_den = 1 + abs(pobj) + abs(dobj)

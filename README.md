@@ -303,8 +303,11 @@ being used as an indirect query for decision variables.
 
 Solvers opt into standard Lorentz cone blocks with
 `LowRankOpt.support_cone(::Type{MySolver}, ::Type{MOI.SecondOrderCone}) = true`.
-MOI bridges rotated cones and maps their multipliers back to the original
-coordinates. Cone vectors support `SOCIndex` alongside `ScalarIndex` and
+MOI then bridges rotated cones and maps their multipliers back to the original
+coordinates. This rotation loses the small entries of `(t, u, x)` to roundoff
+when `t` and `u` have different magnitudes. To receive rotated cones without
+it, also define `support_cone` for `MOI.RotatedSecondOrderCone`;
+`is_rotated(model, i)` tells the kind of the cone `i::SOCIndex`. Cone vectors support `SOCIndex` alongside `ScalarIndex` and
 `MatrixIndex`.
 
 With Burer–Monteiro, MOI bridges SOC constraints before loading the solver.

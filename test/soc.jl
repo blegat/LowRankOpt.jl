@@ -47,6 +47,37 @@ end
     @test LRO.num_matrices(shaped) == 1
 end
 
+@testset "Rotated cones keep their coordinates" begin
+    model = LRO.Model(
+        Matrix{Float64}[],
+        (),
+        [1.0],
+        spzeros(0),
+        spzeros(1, 0),
+        Int[],
+    )
+    J = sparse([1.0; 0; 0;;])
+    # `2x ≥ 3² + 4²` for the first cone and `x ≥ 1` for the second one
+    LRO.append_second_order_constraints!(
+        model,
+        [J; sparse([0.0; 1;;])],
+        [0.0, 1, 3, 1, 0],
+        [3, 2],
+        [true, false],
+    )
+    @test LRO.is_rotated.(Ref(model), LRO.second_order_indices(model)) ==
+          [true, false]
+    @test LRO.is_rotated(
+        LRO.VectorizedConeVector(zeros(5), model.dim),
+        LRO.SOCIndex(1),
+    )
+    @test LRO.constraint_violation(model, [1.0]) ≈
+          LRO._soc_violation(LRO.rotate_soc([1.0, 1, 3]), false)
+    @test LRO._soc_violation([1.0, 1, 3], true) > 0
+    @test LRO._soc_violation([4.5, 1, 3], true) ≈ 0 atol = 1e-12
+    @test LRO._soc_violation([5.0, 1, 3], true) < 0
+end
+
 @testset "SOC rows precede existing PSD rows" begin
     model = LRO.Model(
         [fill(3.0, 1, 1)],

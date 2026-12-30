@@ -172,6 +172,7 @@ end
 primal_model(model::Model) = model
 num_scalars(model::Model) = model.dim.num_scalars
 num_second_order_cones(model::Model) = num_second_order_cones(model.dim)
+is_rotated(model::Model, i::SOCIndex) = is_rotated(model.dim, i)
 num_matrices(model::Model) = length(model.C)
 function matrix_indices(model::Union{Model,ConeDimensions})
     return MOI.Utilities.LazyMap{MatrixIndex}(
