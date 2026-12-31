@@ -60,7 +60,7 @@ Given a set `set` of dimension `d` and `m` vectors `a_1`, ..., `a_m` given in `v
 if `W` is `WITHOUT_SET`, this is the set:
 ``\\{ y \\in \\mathbb{R}^{m} : \\sum_{i=1}^m y_i a_i \\in \\text{set} \\}.``
 if `W` is `WITH_SET`, this is the set:
-``\\{ (y, c) \\in \\mathbb{R}^{m} : \\sum_{i=1}^m y_i a_i - c \\in \\text{set} \\}.``
+``\\{ (y, c) \\in \\mathbb{R}^{m} : \\sum_{i=1}^m y_i a_i + c \\in \\text{set} \\}.``
 """
 struct LinearCombinationInSet{W,S<:MOI.AbstractVectorSet,V} <:
        MOI.AbstractVectorSet
