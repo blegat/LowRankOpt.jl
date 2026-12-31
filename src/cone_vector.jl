@@ -1,8 +1,20 @@
 struct ConeDimensions
     num_scalars::Int
     second_order_dimensions::Vector{Int}
+    # Whether each second-order cone is a `MOI.RotatedSecondOrderCone`
+    rotated::Vector{Bool}
     side_dimensions::Vector{Int}
     offsets::Vector{Int}
+end
+function ConeDimensions(n, second_order_dimensions, dimensions, offsets)
+    rotated = fill(false, length(second_order_dimensions))
+    return ConeDimensions(
+        n,
+        second_order_dimensions,
+        rotated,
+        dimensions,
+        offsets,
+    )
 end
 function ConeDimensions(n, dimensions, offsets)
     return ConeDimensions(n, Int[], dimensions, offsets)
@@ -37,6 +49,14 @@ struct SOCIndex
 end
 Base.broadcastable(i::SOCIndex) = Ref(i)
 
+"""
+    is_rotated(model, i::SOCIndex)
+
+Return whether the `i`th second-order cone is a `MOI.RotatedSecondOrderCone`
+instead of a `MOI.SecondOrderCone`.
+"""
+is_rotated(dim::ConeDimensions, i::SOCIndex) = dim.rotated[i.value]
+
 struct MatrixIndex
     value::Int64
 end
@@ -66,6 +86,7 @@ end
 
 num_matrices(x::VectorizedConeVector) = num_matrices(x.dim)
 num_second_order_cones(x::VectorizedConeVector) = num_second_order_cones(x.dim)
+is_rotated(x::VectorizedConeVector, i::SOCIndex) = is_rotated(x.dim, i)
 
 function Base.similar(s::VectorizedConeVector)
     return VectorizedConeVector(similar(s.x), s.dim)

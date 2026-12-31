@@ -124,6 +124,44 @@ end
     )
 end
 
+struct RotatedSolver{S} <: SolverCore.AbstractOptimizationSolver
+    stats::S
+    dim::LRO.ConeDimensions
+end
+LRO.support_cone(::Type{RotatedSolver}, ::Type{<:LRO.SOC}) = true
+function RotatedSolver(model::LRO.Model)
+    return RotatedSolver(SolverCore.GenericExecutionStats(model), model.dim)
+end
+function MOI.get(solver::RotatedSolver, ::LRO.DualSolution)
+    return LRO.VectorizedConeVector(-solver.stats.multipliers, solver.dim)
+end
+function SolverCore.solve!(solver::RotatedSolver, ::LRO.Model)
+    SolverCore.set_solution!(solver.stats, [2.0])
+    SolverCore.set_status!(solver.stats, :first_order)
+    return
+end
+
+@testset "A solver can opt into native rotated SOC blocks" begin
+    for solver in (NativeSolver, RotatedSolver)
+        @test LRO.support_cone(solver, MOI.RotatedSecondOrderCone) ==
+              (solver == RotatedSolver)
+    end
+    model = Model(
+        optimizer_with_attributes(LRO.Optimizer, "solver" => RotatedSolver),
+    )
+    @variable(model, x)
+    rotated = @constraint(model, [x, 3, 4] in RotatedSecondOrderCone())
+    standard = @constraint(model, [x, 1] in SecondOrderCone())
+    optimize!(model)
+    opt = unsafe_backend(model)
+    @test opt.model.dim.second_order_dimensions == [2, 3]
+    @test opt.model.dim.rotated == [false, true]
+    @test LRO.NLPModels.cons(opt.model, [2.0]) == [2, 1, 2, 3, 4]
+    SolverCore.set_constraint_multipliers!(opt.solver.stats, -[1.0, 2, 3, 4, 5])
+    @test dual(standard) == [1, 2]
+    @test dual(rotated) == [3, 4, 5]
+end
+
 @testset "Unbridged copy requires equality support" begin
     src = MOI.Utilities.Model{Float64}()
     x = MOI.add_variable(src)

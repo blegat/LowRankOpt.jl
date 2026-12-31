@@ -157,7 +157,7 @@ function MOI.supports(
     return true
 end
 
-const SOC = MOI.SecondOrderCone
+const SOC = Union{MOI.SecondOrderCone,MOI.RotatedSecondOrderCone}
 const SUPPORTED_CONES = Union{NNG,ZRO,PSD,LOW,SOC}
 
 """
@@ -801,11 +801,14 @@ end
 
 function _copy_soc_constraints!(dest::Optimizer{T}, src) where {T}
     rows, cols, values = Int[], Int[], T[]
-    constants, dimensions = T[], Int[]
-    for ci in MOI.get(src, MOI.ListOfConstraintIndices{VAF{T},SOC}())
+    constants, dimensions, rotated = T[], Int[], Bool[]
+    for S in (MOI.SecondOrderCone, MOI.RotatedSecondOrderCone),
+        ci in MOI.get(src, MOI.ListOfConstraintIndices{VAF{T},S}())
+
         func = MOI.get(src, MOI.CanonicalConstraintFunction(), ci)
         offset = length(constants)
         push!(dimensions, length(func.constants))
+        push!(rotated, S == MOI.RotatedSecondOrderCone)
         dest.soc_id[ci] = length(dimensions)
         append!(constants, func.constants)
         for term in func.terms
@@ -822,7 +825,13 @@ function _copy_soc_constraints!(dest::Optimizer{T}, src) where {T}
             length(constants),
             dest.model.meta.nvar,
         )
-        append_second_order_constraints!(dest.model, J, constants, dimensions)
+        append_second_order_constraints!(
+            dest.model,
+            J,
+            constants,
+            dimensions,
+            rotated,
+        )
     end
     return
 end
@@ -830,7 +839,7 @@ end
 function MOI.get(
     optimizer::Optimizer{T},
     attr::MOI.ConstraintDual,
-    ci::MOI.ConstraintIndex{VAF{T},SOC},
+    ci::MOI.ConstraintIndex{VAF{T},<:SOC},
 ) where {T}
     MOI.check_result_index_bounds(optimizer, attr)
     vector = MOI.get(optimizer, DualSolution())[SOCIndex(optimizer.soc_id[ci])]

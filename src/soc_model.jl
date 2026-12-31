@@ -6,11 +6,20 @@ function rotate_soc(vector::AbstractVector{T}) where {T}
     return result
 end
 
+# Violation `‖x₂‖ - x₁` of the second-order cone, after rotation if `rotated`.
+function _soc_violation(vector, rotated::Bool)
+    if rotated
+        return _soc_violation(rotate_soc(vector), false)
+    end
+    return LinearAlgebra.norm(view(vector, 2:length(vector))) - vector[1]
+end
+
 function append_second_order_constraints!(
     model::Model{T},
     J,
     c,
     dimensions,
+    rotated = fill(false, length(dimensions)),
 ) where {T}
     before = num_scalars(model) + sum(model.dim.second_order_dimensions)
     model.jacobian =
@@ -31,6 +40,7 @@ function append_second_order_constraints!(
     model.dim = ConeDimensions(
         num_scalars(model),
         soc,
+        vcat(model.dim.rotated, rotated),
         model.dim.side_dimensions,
         cumsum([num_scalars(model)+sum(soc); model.dim.side_dimensions .^ 2]),
     )

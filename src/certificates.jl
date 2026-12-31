@@ -10,11 +10,8 @@ function constraint_violation(model::Model{T}, x) where {T}
         )
     end
     for idx in second_order_indices(model)
-        vector = values[idx]
-        residual = max(
-            residual,
-            LinearAlgebra.norm(view(vector, 2:length(vector)))-vector[1],
-        )
+        residual =
+            max(residual, _soc_violation(values[idx], is_rotated(model, idx)))
     end
     for idx in matrix_indices(model)
         if isempty(values[idx])
@@ -70,9 +67,7 @@ function infeasibility_certificate(
         return nothing
     end
     for idx in second_order_indices(model)
-        vector = cone[idx]
-        if (LinearAlgebra.norm(view(vector, 2:length(vector)))-vector[1])/scale >
-           tol
+        if _soc_violation(cone[idx], is_rotated(model, idx))/scale > tol
             return nothing
         end
     end
@@ -117,8 +112,7 @@ function recession_certificate(
         end
     end
     for idx in second_order_indices(model)
-        vector = values[idx]
-        if LinearAlgebra.norm(view(vector, 2:length(vector)))-vector[1] > tol
+        if _soc_violation(values[idx], is_rotated(model, idx)) > tol
             return nothing
         end
     end
