@@ -227,4 +227,29 @@ end
     @test size(empty_matrix) == (2, 2)
 end
 
+@testset "Coefficients of a linear combination of factors" begin
+    for factors in [
+        [LRO.one_hot(Float64, i, 2) for i in 1:2],
+        [[1.0, 2.0], [3.0, -1.0]],
+        [[1.0 0; 2 1], [0.0 1; 1 1]],
+    ]
+        matrices = LRO.positive_semidefinite_factorization.(factors)
+        set = LRO.LinearCombinationInSet{LRO.WITH_SET}(
+            MOI.PositiveSemidefiniteConeTriangle(2),
+            LRO.TriangleVectorization.(matrices),
+        )
+        source = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
+        x, y = MOI.add_variables(source, 2)
+        func = MOI.Utilities.vectorize([1.0 * x, -3.0 * y])
+        append!(func.constants, [1, 2, 3])
+        MOI.add_constraint(source, func, set)
+        model = captured(source)
+        @test only(model.A).values isa LRO.SparseBlockCoefficients{
+            <:LRO.Factorization{Float64,eltype(factors)},
+        }
+        expected = 5 * matrices[1] - 21 * matrices[2] + [1 2; 2 3]
+        @test NLPModels.cons(model, [5.0, 7.0]) ≈ vec(expected)
+    end
+end
+
 end

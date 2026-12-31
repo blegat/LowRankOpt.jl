@@ -357,6 +357,9 @@ function _add!(A::_MatrixBuilder, f::Factorization)
     return
 end
 
+_scale(coef, scaling::AbstractArray{<:Any,0}) = coef * scaling[]
+_scale(coef, scaling::AbstractVector) = coef * scaling
+
 function _add!(A::_MatrixBuilder, row, coef, ::PSD)
     return _add!(A, MOI.Utilities.inverse_trimap(row)..., coef)
 end
@@ -376,7 +379,9 @@ function _add!(
         end
         vectorized = set.vectors[row]::TriangleVectorization
         matrix = vectorized.matrix
-        @assert isone(coef) # TODO multiply scaling
+        if !isone(coef)
+            matrix = Factorization(matrix.factor, _scale(coef, matrix.scaling))
+        end
         _add!(A, matrix)
     end
 end
