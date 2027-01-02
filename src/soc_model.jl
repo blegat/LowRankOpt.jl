@@ -46,6 +46,7 @@ function append_second_order_constraints!(
     )
     model.jac_rows, model.jac_cols, _ = SparseArrays.findnz(model.jacobian)
     m = length(model.constant)
+    model.slack_start = zeros(T, m)
     model.meta = NLPModels.NLPModelMeta{T,Vector{T}}(
         model.meta.nvar;
         x0 = copy(model.meta.x0),

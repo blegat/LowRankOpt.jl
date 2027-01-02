@@ -30,6 +30,8 @@ mutable struct Optimizer{T} <: MOI.AbstractOptimizer
     model::Union{Nothing,Model{T}}
     soc_id::Dict{MOI.ConstraintIndex{VAF{T}},Int64}
     lmi_id::Dict{MOI.ConstraintIndex{VAF{T}},Int64}
+    # Needed to get the matrix from the value of the constraint
+    lmi_sets::Dict{MOI.ConstraintIndex{VAF{T}},LOW}
     lin_cones::Union{Nothing,LinearCones{T}}
     constraint_sets::Vector{Type}
     max_sense::Bool
@@ -43,6 +45,7 @@ mutable struct Optimizer{T} <: MOI.AbstractOptimizer
             nothing,
             Dict{MOI.ConstraintIndex{VAF{T}},Int64}(),
             Dict{MOI.ConstraintIndex{VAF{T}},Int64}(),
+            Dict{MOI.ConstraintIndex{VAF{T}},LOW}(),
             nothing,
             Type[],
             false,
@@ -67,6 +70,7 @@ function MOI.empty!(optimizer::Optimizer)
     optimizer.lin_cones = nothing
     empty!(optimizer.constraint_sets)
     empty!(optimizer.lmi_id)
+    empty!(optimizer.lmi_sets)
     empty!(optimizer.soc_id)
     optimizer.objective_constant = NaN
     return
@@ -455,6 +459,9 @@ function _add_constraints(
         push!(msizes, d)
         lmi_id = length(msizes)
         dest.lmi_id[ci] = lmi_id
+        if set isa LOW
+            dest.lmi_sets[ci] = set
+        end
         A[lmi_id] = Dict{Int,_MatrixBuilder{T}}()
         for row in eachindex(func.constants)
             if !iszero(func.constants[row])
@@ -575,7 +582,7 @@ function MOI.copy_to(
         ),
         src,
     )
-    # We error for the rest. In the future, we should also take care of starting values
+    # We error for the rest, except the starting values which are set in `dest.model`
     MOI.Utilities.pass_attributes(dest, no_obj, index_map)
     MOI.Utilities.pass_attributes(dest, src, index_map, vis_src)
     for (F, S) in constraint_types
@@ -590,6 +597,132 @@ function MOI.copy_to(dest::Optimizer{T}, src::MOI.ModelLike) where {T}
     index_map = MOI.copy_to(cache, src)
     MOI.copy_to(dest, cache)
     return index_map
+end
+
+# Starting values
+#
+# They are set in `meta.x0`, `meta.y0` and `slack_start` of the model. As the values
+# that are not given are zero there, `nothing` is zero as well.
+
+function MOI.supports(
+    ::Optimizer,
+    ::MOI.VariablePrimalStart,
+    ::Type{MOI.VariableIndex},
+)
+    return true
+end
+
+function MOI.set(
+    optimizer::Optimizer{T},
+    ::MOI.VariablePrimalStart,
+    vi::MOI.VariableIndex,
+    value::Union{Nothing,Real},
+) where {T}
+    optimizer.model.meta.x0[vi.value] = something(value, zero(T))
+    return
+end
+
+# The dual of `LinearCombinationInSet{WITHOUT_SET}` does not determine the matrix
+const _WITH_DUAL_START = Union{NNG,ZRO,PSD,LOW{WITH_SET},SOC}
+
+function MOI.supports(
+    ::Optimizer{T},
+    ::MOI.ConstraintDualStart,
+    ::Type{MOI.ConstraintIndex{VAF{T},S}},
+) where {T,S<:_WITH_DUAL_START}
+    return true
+end
+
+# The value of the constraint gives the one of the cone
+function MOI.supports(
+    ::Optimizer{T},
+    ::MOI.ConstraintPrimalStart,
+    ::Type{MOI.ConstraintIndex{VAF{T},S}},
+) where {T,S<:SUPPORTED_CONES}
+    return true
+end
+
+# The multipliers are minus the dual
+function MOI.set(
+    optimizer::Optimizer{T},
+    ::MOI.ConstraintDualStart,
+    ci::MOI.ConstraintIndex{VAF{T},<:_WITH_DUAL_START},
+    value::Union{Nothing,AbstractVector},
+) where {T}
+    start = _cone_start(optimizer, optimizer.model.meta.y0, ci)
+    _set_start!(start, isnothing(value) ? value : -value)
+    return
+end
+
+function MOI.set(
+    optimizer::Optimizer{T},
+    ::MOI.ConstraintPrimalStart,
+    ci::MOI.ConstraintIndex{VAF{T},S},
+    value::Union{Nothing,AbstractVector},
+) where {T,S<:SUPPORTED_CONES}
+    if S <: LOW && !isnothing(value)
+        value = _cone_value(optimizer.lmi_sets[ci], value)
+    end
+    _set_start!(_cone_start(optimizer, optimizer.model.slack_start, ci), value)
+    return
+end
+
+# Triangle of the matrix `∑ value[i] * set.vectors[i]`, plus the one at the end of
+# `value` with `WITH_SET`
+function _cone_value(set::LOW{W}, value) where {W}
+    n = length(set.vectors)
+    if W == WITH_SET
+        triangle = value[(n+1):end]
+    else
+        triangle = zeros(eltype(value), MOI.dimension(set.set))
+    end
+    for i in 1:n
+        triangle .+= value[i] .* set.vectors[i]
+    end
+    return triangle
+end
+
+# View of the part of `x` corresponding to the constraint
+function _cone_start(
+    optimizer,
+    x,
+    ci::MOI.ConstraintIndex{<:VAF,<:Union{NNG,ZRO}},
+)
+    return view(x, MOI.Utilities.rows(optimizer.lin_cones, ci))
+end
+
+function _cone_start(optimizer, x, ci::MOI.ConstraintIndex{<:VAF,<:SOC})
+    cones = VectorizedConeVector(x, optimizer.model.dim)
+    return cones[SOCIndex(optimizer.soc_id[ci])]
+end
+
+function _cone_start(
+    optimizer,
+    x,
+    ci::MOI.ConstraintIndex{<:VAF,<:Union{PSD,LOW}},
+)
+    cones = VectorizedConeVector(x, optimizer.model.dim)
+    return cones[MatrixIndex(optimizer.lmi_id[ci])]
+end
+
+function _set_start!(start::AbstractArray, ::Nothing)
+    fill!(start, 0)
+    return
+end
+
+function _set_start!(start::AbstractVector, value::AbstractVector)
+    copyto!(start, value)
+    return
+end
+
+# With `LinearCombinationInSet{WITH_SET}`, the triangle is at the end
+function _set_start!(start::AbstractMatrix, value::AbstractVector)
+    offset = length(value) - MOI.dimension(PSD(size(start, 1)))
+    for j in axes(start, 2), i in 1:j
+        offset += 1
+        start[i, j] = start[j, i] = value[offset]
+    end
+    return
 end
 
 function MOI.get(optimizer::Optimizer, ::MOI.SolveTimeSec)
