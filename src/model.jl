@@ -20,6 +20,12 @@ vectorization, so Jacobian adjoints use the Frobenius inner product.
 `A` is a tuple of [`BlockColumns`](@ref) components. A dense outer matrix
 in block-by-constraint order is also accepted. Use [`DualModel`](@ref) or
 [`dual_model`](@ref) explicitly for algorithms operating on cone variables.
+
+The starting values are `meta.x0` for the variables, `meta.y0` for the multipliers
+and `slack_start` for the values of the constraints. They are zero if they are not
+given. As `slack_start` has no counterpart in NLPModels, a solver may ignore it. It
+is useful for a start that does not satisfy the constraints, as the values of the
+constraints at `meta.x0` may be outside the cones.
 """
 mutable struct Model{T,C<:AbstractMatrix{T},A<:Tuple} <: AbstractModel{T}
     C::Vector{C}
@@ -38,6 +44,7 @@ mutable struct Model{T,C<:AbstractMatrix{T},A<:Tuple} <: AbstractModel{T}
     jac_rows::Vector{Int}
     jac_cols::Vector{Int}
     objective_constant::T
+    slack_start::Vector{T}
 end
 
 function Model(
@@ -162,6 +169,7 @@ function Model(
         rows,
         cols,
         T(objective_constant),
+        zeros(T, m),
     )
 end
 
