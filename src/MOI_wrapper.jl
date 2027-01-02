@@ -575,7 +575,7 @@ function MOI.copy_to(
         ),
         src,
     )
-    # We error for the rest. In the future, we should also take care of starting values
+    # We error for the rest, except the starting values which are set in `dest.model`
     MOI.Utilities.pass_attributes(dest, no_obj, index_map)
     MOI.Utilities.pass_attributes(dest, src, index_map, vis_src)
     for (F, S) in constraint_types
@@ -590,6 +590,96 @@ function MOI.copy_to(dest::Optimizer{T}, src::MOI.ModelLike) where {T}
     index_map = MOI.copy_to(cache, src)
     MOI.copy_to(dest, cache)
     return index_map
+end
+
+# Starting values
+#
+# They are `x0` and `y0` in the `meta` of the model. As the values that are not
+# set are zero for `NLPModels`, `nothing` is zero as well.
+
+function MOI.supports(
+    ::Optimizer,
+    ::MOI.VariablePrimalStart,
+    ::Type{MOI.VariableIndex},
+)
+    return true
+end
+
+function MOI.set(
+    optimizer::Optimizer{T},
+    ::MOI.VariablePrimalStart,
+    vi::MOI.VariableIndex,
+    value::Union{Nothing,Real},
+) where {T}
+    optimizer.model.meta.x0[vi.value] = something(value, zero(T))
+    return
+end
+
+# The dual of `LinearCombinationInSet{WITHOUT_SET}` does not determine the matrix
+const _WITH_DUAL_START = Union{NNG,ZRO,PSD,LOW{WITH_SET},SOC}
+
+function MOI.supports(
+    ::Optimizer{T},
+    ::MOI.ConstraintDualStart,
+    ::Type{MOI.ConstraintIndex{VAF{T},S}},
+) where {T,S<:_WITH_DUAL_START}
+    return true
+end
+
+# View of the multipliers `y0` of the constraint, which are minus its dual
+function _multipliers_start(optimizer::Optimizer, ci)
+    return VectorizedConeVector(optimizer.model.meta.y0, optimizer.model.dim)[_cone_index(
+        optimizer,
+        ci,
+    )]
+end
+
+function _cone_index(optimizer, ci::MOI.ConstraintIndex{<:VAF,<:SOC})
+    return SOCIndex(optimizer.soc_id[ci])
+end
+
+function _cone_index(optimizer, ci::MOI.ConstraintIndex{<:VAF,<:Union{PSD,LOW}})
+    return MatrixIndex(optimizer.lmi_id[ci])
+end
+
+function _set_multipliers_start!(optimizer, ci, dual)
+    _multipliers_start(optimizer, ci) .= .-dual
+    return
+end
+
+function _set_multipliers_start!(
+    optimizer,
+    ci::MOI.ConstraintIndex{<:VAF,<:Union{NNG,ZRO}},
+    dual,
+)
+    rows = MOI.Utilities.rows(optimizer.lin_cones, ci)
+    view(optimizer.model.meta.y0, rows) .= .-dual
+    return
+end
+
+function _set_multipliers_start!(
+    optimizer,
+    ci::MOI.ConstraintIndex{<:VAF,<:Union{PSD,LOW}},
+    dual::AbstractVector,
+)
+    X = _multipliers_start(optimizer, ci)
+    # With `LinearCombinationInSet`, the triangle is at the end
+    offset = length(dual) - MOI.dimension(PSD(size(X, 1)))
+    for j in axes(X, 2), i in 1:j
+        offset += 1
+        X[i, j] = X[j, i] = -dual[offset]
+    end
+    return
+end
+
+function MOI.set(
+    optimizer::Optimizer{T},
+    ::MOI.ConstraintDualStart,
+    ci::MOI.ConstraintIndex{VAF{T},<:_WITH_DUAL_START},
+    value::Union{Nothing,AbstractVector},
+) where {T}
+    _set_multipliers_start!(optimizer, ci, something(value, zero(T)))
+    return
 end
 
 function MOI.get(optimizer::Optimizer, ::MOI.SolveTimeSec)
